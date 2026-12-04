@@ -73,6 +73,9 @@ runtests() (
     unset IFS
     set -f
 
+    # Use C locale.
+    export LC_ALL=C
+
     # Set default values.
     CC=gcc
     CPP=g++
@@ -89,12 +92,12 @@ runtests() (
     RUST_LINKER_FLAGS="-L /usr/local/lib -l tmpl -C linker-plugin-lto"
     RUST_COMPILER_FLAGS="-C opt-level=3 -C lto=on -C target-cpu=native"
     RUST_FLAGS="$RUST_LINKER_FLAGS $RUST_COMPILER_FLAGS"
-    CWARN="-Wall -Wextra -Wmissing-field-initializers"
-    CWARN="$CWARN -Wfloat-conversion -Wmissing-declarations -Winit-self"
-    CWARN="$CWARN -Wnull-dereference -Wwrite-strings -Wdouble-promotion"
-    CXXWARN="$CWARN"
-    CWARN="$CWARN -Wstrict-prototypes -Wmissing-prototypes"
-    CWARN="$CWARN -Wold-style-definition"
+    C_WARN="-Wall -Wextra -Wmissing-field-initializers"
+    C_WARN="$C_WARN -Wfloat-conversion -Wmissing-declarations -Winit-self"
+    C_WARN="$C_WARN -Wnull-dereference -Wwrite-strings -Wdouble-promotion"
+    CXX_WARN="$C_WARN"
+    C_WARN="$C_WARN -Wstrict-prototypes -Wmissing-prototypes"
+    C_WARN="$C_WARN -Wold-style-definition"
 
     # Parse the inputs.
     for arg in "$@"; do
@@ -191,26 +194,42 @@ runtests() (
 
     # Create C and C++ flags.
     COMMON_FLAGS="-O2 $LTO -I/usr/local/include $DEFINES"
+    C_FLAGS="$COMMON_FLAGS $C_WARN"
+    CXX_FLAGS="$COMMON_FLAGS $CXX_WARN"
     LINKER_FLAGS="-L/usr/local/lib $LIBGSL $LIBCERF $LIBGMP $LIBMPFR"
     LINKER_FLAGS="$LINKER_FLAGS $LIBQUADMATH $LIBS -ltmpl -lm"
 
     # Create a temporary directory for the executable so we can run it.
     BUILD_DIRECTORY=./.runtests.$$
+    LOG_DIRECTORY=.
     mkdir "$BUILD_DIRECTORY" || exit 1
     EXE=$BUILD_DIRECTORY/main.out
     LIST=$BUILD_DIRECTORY/list.txt
-    FAIL_LOG=$BUILD_DIRECTORY/fail.log
+    FAIL_LOG=$LOG_DIRECTORY/fail.log
+    ERR_LOG=$LOG_DIRECTORY/error.log
+
+    # Create empty logs.
+    : > "$FAIL_LOG"
+    : > "$ERR_LOG"
+
+    # Removes the build directory, and any log that is empty.
+    cleanup() {
+        rm -rf "$BUILD_DIRECTORY"
+
+        for LOG in "$ERR_LOG" "$FAIL_LOG"; do
+            if [ ! -s "$LOG" ]; then
+                rm -f "$LOG"
+            fi
+        done
+    }
 
     # Clean up on exit.
-    trap 'rm -rf "$BUILD_DIRECTORY"' EXIT
+    trap cleanup EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 131' QUIT
     trap 'exit 141' PIPE
     trap 'exit 143' TERM
-
-    # Create an empty failure log.
-    : > "$FAIL_LOG"
 
     # Compiles a test and creates the executable.
     build() {
@@ -219,13 +238,13 @@ runtests() (
 
         case $SRC in
             *.c)
-                $CC $COMMON_FLAGS $CWARN "$@" "$SRC" -o "$EXE" $LINKER_FLAGS
+                $CC $C_FLAGS "$@" "$SRC" -o "$EXE" $LINKER_FLAGS 2> $ERR_LOG
                 ;;
             *.cpp)
-                $CPP $COMMON_FLAGS $CXXWARN "$@" "$SRC" -o "$EXE" $LINKER_FLAGS
+                $CPP $CXX_FLAGS "$@" "$SRC" -o "$EXE" $LINKER_FLAGS 2> $ERR_LOG
                 ;;
             *.rs)
-                $RUSTC $RUST_FLAGS "$SRC" -o "$EXE"
+                $RUSTC $RUST_FLAGS "$SRC" -o "$EXE" 2> $ERR_LOG
                 ;;
         esac
     }
@@ -264,7 +283,7 @@ runtests() (
     for EXT in c cpp rs; do
 
         # Find all files for the current language and test type.
-        find . -type f -name "*${TYPE}_test*.$EXT" | LC_ALL=C sort > "$LIST"
+        find . -type f -name "*${TYPE}_test*.$EXT" | sort > "$LIST"
 
         # Read in each file that was found, compile, and execute.
         while IFS= read -r FILE <&3; do
@@ -312,9 +331,8 @@ runtests() (
         done 3< "$LIST"
     done
 
-    printf 'Total number of tests:    %d\n' "$TOTAL" >> "$FAIL_LOG"
-    printf 'Total number of failures: %d\n' "$FAILED" >> "$FAIL_LOG"
-    cat "$FAIL_LOG"
+    printf 'Total number of tests:    %d\n' "$TOTAL"
+    printf 'Total number of failures: %d\n' "$FAILED"
 
     # A typo in -type matches nothing. Treat this as an error.
     if [ "$TOTAL" -eq 0 ]; then
