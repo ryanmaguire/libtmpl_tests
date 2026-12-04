@@ -52,7 +52,7 @@
 #           GNU Scientific Library is not available.
 #       -nogmp:
 #           Do not link GMP and define TMPL_NO_GMP.
-#       -nogmp:
+#       -nompfr:
 #           Do not link MPFR and define TMPL_NO_MPFR.
 #       -nocerf:
 #           Do not link libcerf, and skip the tests that compare against it.
@@ -205,6 +205,7 @@ runtests() (
     mkdir "$BUILD_DIRECTORY" || exit 1
     EXE=$BUILD_DIRECTORY/main.out
     LIST=$BUILD_DIRECTORY/list.txt
+    BUILD_LOG=$BUILD_DIRECTORY/build.log
     FAIL_LOG=$LOG_DIRECTORY/fail.log
     ERR_LOG=$LOG_DIRECTORY/error.log
 
@@ -238,13 +239,13 @@ runtests() (
 
         case $SRC in
             *.c)
-                $CC $C_FLAGS "$@" "$SRC" -o "$EXE" $LINKER_FLAGS 2> $ERR_LOG
+                $CC $C_FLAGS "$@" "$SRC" -o "$EXE" $LINKER_FLAGS
                 ;;
             *.cpp)
-                $CPP $CXX_FLAGS "$@" "$SRC" -o "$EXE" $LINKER_FLAGS 2> $ERR_LOG
+                $CPP $CXX_FLAGS "$@" "$SRC" -o "$EXE" $LINKER_FLAGS
                 ;;
             *.rs)
-                $RUSTC $RUST_FLAGS "$SRC" -o "$EXE" 2> $ERR_LOG
+                $RUSTC $RUST_FLAGS "$SRC" -o "$EXE"
                 ;;
         esac
     }
@@ -303,11 +304,18 @@ runtests() (
             TOTAL=$((TOTAL + 1))
 
             # Compile the file and check for errors.
-            if ! build "$FILE" "$@"; then
+            if ! build "$FILE" "$@" 2> "$BUILD_LOG"; then
                 printf '%s: FAILED TO COMPILE\n' "$NAME"
 
                 # Log the failure.
                 printf '    %s (did not compile)\n' "$FILE" >> "$FAIL_LOG"
+
+                # Collect compiler errors and warnings into a log.
+                {
+                    printf '%s\n' "$FILE"
+                    cat "$BUILD_LOG"
+                    echo
+                } >> "$ERR_LOG"
 
                 # Increment the failure counter.
                 FAILED=$((FAILED + 1))
@@ -319,7 +327,7 @@ runtests() (
 
             # Run the executable and check the exit status.
             run "$FILE" || STATUS=$?
-            rm -f "$EXE" "$EXE.wasm"
+            rm -f "$EXE" "${EXE%.out}.wasm"
 
             # Report any errors that occurred while running the executable.
             if [ "$STATUS" -ne 0 ]; then
@@ -336,7 +344,7 @@ runtests() (
 
     # A typo in -type matches nothing. Treat this as an error.
     if [ "$TOTAL" -eq 0 ]; then
-        printf 'runtests: no tests found: %s\n' "$TYPE" "$PWD" >&2
+        printf 'runtests: no %s tests found in %s\n' "$TYPE" "$PWD" >&2
         exit 1
     fi
 
