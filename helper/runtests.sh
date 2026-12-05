@@ -206,18 +206,18 @@ runtests() (
     EXE=$BUILD_DIRECTORY/main.out
     LIST=$BUILD_DIRECTORY/list.txt
     BUILD_LOG=$BUILD_DIRECTORY/build.log
-    FAIL_LOG=$LOG_DIRECTORY/fail.log
-    ERR_LOG=$LOG_DIRECTORY/error.log
+    NO_COMPILE_LOG=$LOG_DIRECTORY/no_compile.log
+    ERROR_MESSAGE_LOG=$LOG_DIRECTORY/error_message.log
 
     # Create empty logs.
-    : > "$FAIL_LOG"
-    : > "$ERR_LOG"
+    : > "$NO_COMPILE_LOG"
+    : > "$ERROR_MESSAGE_LOG"
 
     # Removes the build directory, and any log that is empty.
     cleanup() {
         rm -rf "$BUILD_DIRECTORY"
 
-        for LOG in "$ERR_LOG" "$FAIL_LOG"; do
+        for LOG in "$ERROR_MESSAGE_LOG" "$NO_COMPILE_LOG"; do
             if [ ! -s "$LOG" ]; then
                 rm -f "$LOG"
             fi
@@ -308,14 +308,14 @@ runtests() (
                 printf '%s: FAILED TO COMPILE\n' "$NAME"
 
                 # Log the failure.
-                printf '    %s (did not compile)\n' "$FILE" >> "$FAIL_LOG"
+                printf '    %s (did not compile)\n' "$FILE" >> "$NO_COMPILE_LOG"
 
                 # Collect compiler errors and warnings into a log.
                 {
                     printf '%s\n' "$FILE"
                     cat "$BUILD_LOG"
                     echo
-                } >> "$ERR_LOG"
+                } >> "$ERROR_MESSAGE_LOG"
 
                 # Increment the failure counter.
                 FAILED=$((FAILED + 1))
@@ -333,7 +333,7 @@ runtests() (
             if [ "$STATUS" -ne 0 ]; then
                 echo "[exit status $STATUS]"
                 printf '    %s (exit status %s)\n' "$FILE" "$STATUS" \
-                    >> "$FAIL_LOG"
+                    >> "$NO_COMPILE_LOG"
                 FAILED=$((FAILED + 1))
             fi
         done 3< "$LIST"
