@@ -18,7 +18,30 @@
  ******************************************************************************/
 #ifndef TMPL_TESTS_2DAT2_PTR_TO_DAT2_ARRAY_UNIT_TEST_H
 #define TMPL_TESTS_2DAT2_PTR_TO_DAT2_ARRAY_UNIT_TEST_H
+#include <libtmpl/include/compat/tmpl_cast.h>
+#include <libtmpl/include/helper/tmpl_array_size.h>
+#include <libtmpl/include/helper/tmpl_error_value.h>
+#include <libtmpl/include/generic/tmpl_is_nan.h>
+#include <stddef.h>
+#include <stdio.h>
 
+/******************************************************************************
+ *  Macro:                                                                    *
+ *      TMPL_2DAT2_PTR_TO_DAT2_ARRAY_EXACT_UNIT_TEST                          *
+ *  Purpose:                                                                  *
+ *      Test functions of the form f: R^2 -> R over a given array.            *
+ *  Arguments:                                                                *
+ *      type:                                                                 *
+ *          The data type (float, double, int, etc.).                         *
+ *      func:                                                                 *
+ *          The libtmpl function being tested.                                *
+ *      i0:                                                                   *
+ *          The input x array.                                                *
+ *      i1:                                                                   *
+ *          The input y array.                                                *
+ *      outdata:                                                              *
+ *          The output array. To pass we need |func(indata) - outdata| small. *
+ ******************************************************************************/
 #define TMPL_2DAT2_PTR_TO_DAT2_ARRAY_UNIT_TEST(type, func, i0, i1, oarr)       \
 int main(void)                                                                 \
 {                                                                              \
@@ -69,11 +92,11 @@ int main(void)                                                                 \
             printf("    Other y   = %+.40LE\n", yc);                           \
             printf("    Error x   = %+.40LE\n", xerr);                         \
             printf("    Error y   = %+.40LE\n", yerr);                         \
-            return -1;                                                         \
+            return EXIT_FAILURE;                                               \
         }                                                                      \
     }                                                                          \
     puts("PASS");                                                              \
-    return 0;                                                                  \
+    return EXIT_SUCCESS;                                                       \
 }
 
 #endif
