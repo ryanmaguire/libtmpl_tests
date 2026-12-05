@@ -206,18 +206,22 @@ runtests() (
     EXE=$BUILD_DIRECTORY/main.out
     LIST=$BUILD_DIRECTORY/list.txt
     BUILD_LOG=$BUILD_DIRECTORY/build.log
+    TEST_OUTPUT=$BUILD_DIRECTORY/output.txt
+    TEST_ERRORS=$BUILD_DIRECTORY/errors.txt
     NO_COMPILE_LOG=$LOG_DIRECTORY/no_compile.log
     ERROR_MESSAGE_LOG=$LOG_DIRECTORY/error_message.log
+    FAIL_LOG=$LOG_DIRECTORY/fail.log
 
     # Create empty logs.
     : > "$NO_COMPILE_LOG"
     : > "$ERROR_MESSAGE_LOG"
+    : > "$FAIL_LOG"
 
     # Removes the build directory, and any log that is empty.
     cleanup() {
         rm -rf "$BUILD_DIRECTORY"
 
-        for LOG in "$ERROR_MESSAGE_LOG" "$NO_COMPILE_LOG"; do
+        for LOG in "$ERROR_MESSAGE_LOG" "$NO_COMPILE_LOG" "$FAIL_LOG"; do
             if [ ! -s "$LOG" ]; then
                 rm -f "$LOG"
             fi
@@ -250,7 +254,19 @@ runtests() (
         esac
     }
 
-    # Runs the current test.
+    # Executes the test that build() created. Emscripten builds use Node.js.
+    execute() {
+        case $COMPILER in
+            *emcc* | *em++*)
+                node "$EXE"
+                ;;
+            *)
+                "$EXE"
+                ;;
+        esac
+    }
+
+    # Runs the current test, prints the result, and logs any failure.
     run() {
 
         # Select the compiler for the current language.
@@ -266,15 +282,49 @@ runtests() (
                 ;;
         esac
 
-        # If we're using emscripten, run with Node.js.
-        case $COMPILER in
-            *emcc* | *em++*)
-                node "$EXE"
-                ;;
-            *)
-                "$EXE"
-                ;;
-        esac
+        STATUS=0
+
+        # Only unit tests print PASS or FAIL. Others print out benchmarks.
+        if [ "$TYPE" != unit ]; then
+            execute || STATUS=$?
+
+            # Report any errors that occurred while running the executable.
+            if [ "$STATUS" -ne 0 ]; then
+                printf '    %s (exit status %s)\n' "$1" "$STATUS" \
+                    >> "$NO_COMPILE_LOG"
+                return 1
+            fi
+
+            return 0
+        fi
+
+        # Unit test. Save stdout and stderr so a failure can be logged.
+        execute > "$TEST_OUTPUT" 2> "$TEST_ERRORS" || STATUS=$?
+
+        # A passing test returns EXIT_SUCCESS and prints PASS.
+        if [ "$STATUS" -ne 0 ]; then
+            REASON="exit status $STATUS"
+        elif [ "$(tr -d '\r' < "$TEST_OUTPUT")" != PASS ]; then
+            REASON="Test did not pass."
+        else
+            echo PASS
+
+            # A passing test should not write to stderr, but show it if it does.
+            cat "$TEST_ERRORS" >&2
+            return 0
+        fi
+
+        # The test failed. Print one line and save the full output.
+        printf 'FAIL (%s)\n' "$REASON"
+        printf '    %s (%s)\n' "$1" "$REASON" >> "$NO_COMPILE_LOG"
+
+        {
+            printf '%s\n' "$1"
+            cat "$TEST_OUTPUT" "$TEST_ERRORS"
+            echo
+        } >> "$FAIL_LOG"
+
+        return 1
     }
 
     TOTAL=0
@@ -323,18 +373,13 @@ runtests() (
             fi
 
             printf '%s: ' "$NAME"
-            STATUS=0
 
-            # Run the executable and check the exit status.
-            run "$FILE" || STATUS=$?
-            rm -f "$EXE" "${EXE%.out}.wasm"
-
-            # Report any errors that occurred while running the executable.
-            if [ "$STATUS" -ne 0 ]; then
-                printf '    %s (exit status %s)\n' "$FILE" "$STATUS" \
-                    >> "$NO_COMPILE_LOG"
+            # Run the executable.
+            if ! run "$FILE"; then
                 FAILED=$((FAILED + 1))
             fi
+
+            rm -f "$EXE" "${EXE%.out}.wasm"
         done 3< "$LIST"
     done
 
