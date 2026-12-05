@@ -331,7 +331,6 @@ runtests() (
 
             # Report any errors that occurred while running the executable.
             if [ "$STATUS" -ne 0 ]; then
-                echo "[exit status $STATUS]"
                 printf '    %s (exit status %s)\n' "$FILE" "$STATUS" \
                     >> "$NO_COMPILE_LOG"
                 FAILED=$((FAILED + 1))
