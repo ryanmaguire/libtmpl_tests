@@ -1,16 +1,16 @@
 {
+    "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
     "dependencies": [
         "boost-algorithm",
         "boost-integer",
         "boost-math",
         "boost-multiprecision",
         "boost-rational",
+        "cglm",
+        "fftw3",
         "gmp",
         "gsl",
         "libcerf",
-        {
-            "name": "fftw3",
-            "default-features": false
-        }
+        "mpfr"
     ]
-  }
+}

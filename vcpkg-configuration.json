@@ -1,14 +1,8 @@
 {
+    "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg-configuration.schema.json",
     "default-registry": {
         "kind": "git",
-        "baseline": "3af1d1e60af2b2abf55760538cd607829029b07a",
+        "baseline": "0e54c56a29db185d784a3afeb864b8ca822c1866",
         "repository": "https://github.com/microsoft/vcpkg"
-    },
-    "registries": [
-        {
-            "kind": "artifact",
-            "location": "https://github.com/microsoft/vcpkg-ce-catalog/archive/refs/heads/main.zip",
-            "name": "microsoft"
-        }
-    ]
+    }
 }
